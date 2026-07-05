@@ -1,0 +1,355 @@
+<!-- templates/news/article_detail.html - Clean, working version -->
+{% extends 'base.html' %}
+
+{% block title %}{{ article.title }} - ByteNews{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4 px-4">
+    <div class="row">
+        <div class="col-lg-10 mx-auto">
+            <article class="card">
+                <div class="card-header">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="category-badge">{{ article.category.name }}</span>
+                        <div class="article-meta">
+                            <i class="fas fa-calendar"></i> {{ article.published_date|date:"F d, Y" }}
+                            {% if is_real_news %}
+                                <span class="badge bg-success ms-2">
+                                    <i class="fas fa-check"></i> Live News
+                                </span>
+                            {% else %}
+                                <span class="badge bg-warning ms-2">
+                                    <i class="fas fa-exclamation-triangle"></i> Sample Data
+                                </span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card-body">
+                    <h1 class="card-title">{{ article.title }}</h1>
+                    
+                    <!-- Summary Section -->
+                    <div id="summary-section" class="mb-4">
+                        {% if article.summary %}
+                            <!-- Summary already exists -->
+                            <div class="alert alert-info" id="summary-display">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div class="flex-grow-1">
+                                        <h6><i class="fas fa-compress-alt"></i> Article Summary</h6>
+                                        <p class="mb-0" id="summary-text">{{ article.summary }}</p>
+                                    </div>
+                                    <div class="ms-3">
+                                        <button class="btn btn-sm btn-outline-secondary" 
+                                                onclick="regenerateSummary({{ article.pk }})" 
+                                                title="Regenerate Summary">
+                                            <i class="fas fa-sync-alt"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        {% else %}
+                            <!-- No Summary - Show Generate Button -->
+                            <div class="alert alert-light border text-center" id="no-summary-display">
+                                <h6><i class="fas fa-magic"></i> Generate Article Summary</h6>
+                                <p class="text-muted mb-3">Click the button below to generate a concise summary of this article</p>
+                                <button id="generate-summary-btn" 
+                                        class="btn btn-primary btn-lg" 
+                                        onclick="generateSummary({{ article.pk }})">
+                                    <i class="fas fa-compress-alt"></i> Generate Summary
+                                </button>
+                                <div id="summary-loading" class="loading mt-3" style="display: none;">
+                                    <div class="spinner-border text-primary" role="status">
+                                        <span class="visually-hidden">Generating summary...</span>
+                                    </div>
+                                    <p class="mt-2">Analyzing article content and generating summary...</p>
+                                </div>
+                            </div>
+                        {% endif %}
+                    </div>
+                    
+                    <!-- Audio Section -->
+                    
+                            <!-- Audio Generation Section -->
+                           
+                    
+                    <!-- Full Article Content -->
+                    <div class="article-content">
+                        <h5><i class="fas fa-newspaper"></i> Full Article</h5>
+                        <div class="text-justify">
+                            {{ article.content|linebreaks }}
+                        </div>
+                        
+                        {% if is_real_news and article.content|length < 500 %}
+                            <div class="alert alert-info mt-3">
+                                <i class="fas fa-info-circle"></i>
+                                <strong>Note:</strong> This appears to be a preview. Full article content will be fetched when you generate the summary.
+                            </div>
+                        {% endif %}
+                    </div>
+                    
+                    <!-- Source Information -->
+                    <div class="mt-4 pt-4 border-top">
+                        <div class="row">
+                            <div class="col-md-8">
+                                <small class="text-muted">
+                                    <i class="fas fa-link"></i> Source: 
+                                    <a href="{{ article.source_url }}" target="_blank" class="text-decoration-none">
+                                        {{ article.source_url|truncatechars:80 }}
+                                        <i class="fas fa-external-link-alt ms-1"></i>
+                                    </a>
+                                </small>
+                            </div>
+                            <div class="col-md-4 text-end">
+                                {% if is_real_news %}
+                                    <span class="badge bg-success">
+                                        <i class="fas fa-globe"></i> Real-time News
+                                    </span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card-footer bg-transparent">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <a href="{% url 'article_list' %}" class="btn btn-outline-secondary">
+                            <i class="fas fa-arrow-left"></i> Back to Articles
+                        </a>
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-outline-info" onclick="shareArticle()">
+                                <i class="fas fa-share"></i> Share
+                            </button>
+                            {% if user.is_staff %}
+                                <button class="btn btn-outline-warning btn-sm" onclick="checkArticleStatus({{ article.pk }})">
+                                    <i class="fas fa-info"></i> Debug
+                                </button>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </article>
+        </div>
+    </div>
+</div>
+
+<script>
+// Get CSRF token function
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+// Generate summary on-demand
+function generateSummary(articleId) {
+    const generateBtn = document.getElementById('generate-summary-btn');
+    const loadingDiv = document.getElementById('summary-loading');
+    const summarySection = document.getElementById('summary-section');
+    
+    // Show loading state
+    generateBtn.style.display = 'none';
+    loadingDiv.style.display = 'block';
+    
+    const csrftoken = getCookie('csrftoken');
+    
+    fetch(`/generate-summary/${articleId}/`, {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': csrftoken,
+            'Content-Type': 'application/json',
+        },
+        credentials: 'same-origin'
+    })
+    .then(response => {
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        return response.json();
+    })
+    .then(data => {
+        loadingDiv.style.display = 'none';
+        
+        if (data.success) {
+            // Replace the no-summary section with the generated summary
+            summarySection.innerHTML = `
+                <div class="alert alert-info" id="summary-display">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div class="flex-grow-1">
+                            <h6><i class="fas fa-compress-alt"></i> Article Summary</h6>
+                            <p class="mb-0" id="summary-text">${data.summary}</p>
+                        </div>
+                        <div class="ms-3">
+                            <button class="btn btn-sm btn-outline-secondary" 
+                                    onclick="regenerateSummary(${articleId})" 
+                                    title="Regenerate Summary">
+                                <i class="fas fa-sync-alt"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            // Enable audio button
+            
+            
+            showAlert('success', 'Summary generated successfully! You can now generate audio.');
+        } else {
+            generateBtn.style.display = 'inline-block';
+            showAlert('danger', 'Error: ' + (data.error || 'Failed to generate summary'));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        loadingDiv.style.display = 'none';
+        generateBtn.style.display = 'inline-block';
+        showAlert('danger', 'Network error: Unable to generate summary. Please try again.');
+    });
+}
+
+// Enable audio button after summary is generated
+
+// Regenerate summary
+function regenerateSummary(articleId) {
+    if (confirm('Are you sure you want to regenerate the summary? This will replace the current summary and remove any existing audio.')) {
+        const csrftoken = getCookie('csrftoken');
+        
+        fetch(`/regenerate-summary/${articleId}/`, {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': csrftoken,
+                'Content-Type': 'application/json',
+            },
+            credentials: 'same-origin'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                const summaryElement = document.getElementById('summary-text');
+                if (summaryElement) {
+                    summaryElement.textContent = data.summary;
+                }
+                
+                // Reset audio section since summary changed
+            
+                
+                showAlert('success', 'Summary regenerated successfully!');
+            } else {
+                showAlert('danger', 'Error: ' + (data.error || 'Failed to regenerate summary'));
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showAlert('danger', 'Network error: Unable to regenerate summary.');
+        });
+    }
+}
+
+// Regenerate audio
+
+
+// Share article
+function shareArticle() {
+    const title = '{{ article.title|escapejs }}';
+    const text = '{{ article.summary|default:"Check out this interesting article from ByteNews!"|escapejs }}';
+    const url = window.location.href;
+    
+    if (navigator.share) {
+        navigator.share({
+            title: title,
+            text: text,
+            url: url
+        }).catch(err => console.log('Error sharing:', err));
+    } else {
+        navigator.clipboard.writeText(url).then(() => {
+            showAlert('info', 'Article URL copied to clipboard!');
+        }).catch(err => {
+            console.log('Copy failed:', err);
+            showAlert('warning', 'Unable to copy URL automatically.');
+        });
+    }
+}
+
+// Debug function for staff
+function checkArticleStatus(articleId) {
+    fetch(`/check-article/${articleId}/`)
+    .then(response => response.json())
+    .then(data => {
+        const info = `
+Article Status:
+- Has Summary: ${data.has_summary}
+- Has Audio: ${data.has_audio}
+- Summary Length: ${data.summary_length} characters
+- Is Real News: ${data.is_real_news}
+${data.audio_url ? '- Audio URL: ' + data.audio_url : ''}
+        `;
+        alert(info);
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error checking article status');
+    });
+}
+
+// Show alerts
+function showAlert(type, message) {
+    const alertDiv = document.createElement('div');
+    alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+    alertDiv.innerHTML = `
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    `;
+    
+    const container = document.querySelector('.container-fluid');
+    container.insertBefore(alertDiv, container.firstChild);
+    
+    // Auto-hide after 5 seconds
+    setTimeout(() => {
+        if (alertDiv.parentNode) {
+            alertDiv.remove();
+        }
+    }, 5000);
+}
+
+// Initialize page
+document.addEventListener('DOMContentLoaded', function() {
+    const articleId = parseInt('{{ article.pk }}');
+    const hasSummary = '{{ article.summary|yesno:"true,false" }}' === 'true';
+    
+    console.log('Page loaded for article', articleId, 'Has summary:', hasSummary);
+    
+    if (hasSummary) {
+        enableAudioButton(articleId);
+    }
+});
+</script>
+
+<style>
+.loading {
+    display: none;
+    text-align: center;
+    margin: 20px 0;
+}
+
+
+
+.btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.btn-success:not(:disabled):hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+}
+</style>
+{% endblock %}

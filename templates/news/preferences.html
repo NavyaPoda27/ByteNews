@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+
+{% block title %}Preferences - ByteNews{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-lg-8 mx-auto">
+            <div class="card">
+                <div class="card-header">
+                    <h3><i class="fas fa-cog"></i> Your Preferences</h3>
+                    <p class="mb-0 text-muted">Customize your news feed by selecting your favorite categories</p>
+                </div>
+                
+                <div class="card-body">
+                    <form method="post">
+                        {% csrf_token %}
+                        
+                        <div class="mb-4">
+                            <h5>Select Your Interests</h5>
+                            <p class="text-muted">Choose the categories you're most interested in to get personalized news recommendations.</p>
+                        </div>
+                        
+                        <div class="preferences-grid mb-4">
+                            {% for category in categories %}
+                            <div class="preference-card" onclick="toggleCategory('{{ category.id|escapejs }}')">
+                                <input type="checkbox" name="categories" value="{{ category.id }}" 
+                                       id="category-{{ category.id }}" 
+                                       {% if category in user_pref.preferred_categories.all %}checked{% endif %}
+                                       style="display: none;">
+                                <i class="fas fa-newspaper mb-2" style="font-size: 2rem;"></i>
+                                <h6>{{ category.name }}</h6>
+                                <p class="small mb-0">{{ category.description|default:"Stay updated with the latest news" }}</p>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        
+                        <div class="text-center">
+                            <button type="submit" class="btn btn-primary btn-lg">
+                                <i class="fas fa-save"></i> Save Preferences
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function toggleCategory(categoryId) {
+    const checkbox = document.getElementById(`category-${categoryId}`);
+    const card = checkbox.parentElement;
+    
+    checkbox.checked = !checkbox.checked;
+    
+    if (checkbox.checked) {
+        card.classList.add('selected');
+    } else {
+        card.classList.remove('selected');
+    }
+}
+
+// Initialize selected state on page load
+document.addEventListener('DOMContentLoaded', function() {
+    const checkboxes = document.querySelectorAll('input[name="categories"]');
+    checkboxes.forEach(checkbox => {
+        if (checkbox.checked) {
+            checkbox.parentElement.classList.add('selected');
+        }
+    });
+});
+</script>
+{% endblock %}
